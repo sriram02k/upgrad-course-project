@@ -1,13 +1,11 @@
 terraform {
   required_version = ">=1.9.0"
-
   required_providers {
     aws = {
       source  = "hashicorp/aws"
       version = "~>5.0"
     }
-
-    azurerm = {
+azurerm = {
       source  = "hashicorp/azurerm"
       version = "~>3.100"
     }
@@ -15,506 +13,308 @@ terraform {
 }
 
 ###################################
-# PROVIDERS
+#AWS and AZURE service providers
 ###################################
-
 provider "aws" {
   region = "us-east-1"
 }
-
 provider "azurerm" {
   features {}
 }
-
 ###################################
-# SSH KEY
+# SSH Key to connect to both machines
 ###################################
-
 resource "aws_key_pair" "upgrad" {
   key_name   = "upgrad-key"
   public_key = file("~/.ssh/id_rsa.pub")
 }
-
 ###################################
-# AWS VPC
+# AWS VPC setup
 ###################################
-
 resource "aws_vpc" "main" {
-
   cidr_block = "10.0.0.0/16"
-
   tags = {
     Name = "upgrad-vpc"
   }
-
 }
-
 ###################################
-# PUBLIC SUBNETS
+# Public Subnets of AWS instance
 ###################################
-
 resource "aws_subnet" "public1" {
-
   vpc_id = aws_vpc.main.id
-
   cidr_block = "10.0.1.0/24"
-
   availability_zone = "us-east-1a"
-
   map_public_ip_on_launch = true
-
 }
 
 resource "aws_subnet" "public2" {
-
   vpc_id = aws_vpc.main.id
-
   cidr_block = "10.0.2.0/24"
-
   availability_zone = "us-east-1b"
-
   map_public_ip_on_launch = true
-
 }
 
-###################################
-# PRIVATE SUBNETS
-###################################
 
+
+
+
+
+###################################
+# Private subnets of aws
+###################################
 resource "aws_subnet" "private1" {
-
   vpc_id = aws_vpc.main.id
-
   cidr_block = "10.0.3.0/24"
-
 }
-
 resource "aws_subnet" "private2" {
-
   vpc_id = aws_vpc.main.id
-
   cidr_block = "10.0.4.0/24"
-
 }
-
 ###################################
-# INTERNET GATEWAY
+# IGW
 ###################################
-
 resource "aws_internet_gateway" "igw" {
-
   vpc_id = aws_vpc.main.id
-
 }
-
 ###################################
 # PUBLIC ROUTE TABLE
 ###################################
-
 resource "aws_route_table" "public" {
-
   vpc_id = aws_vpc.main.id
-
 }
-
 resource "aws_route" "internet" {
-
   route_table_id = aws_route_table.public.id
-
   destination_cidr_block = "0.0.0.0/0"
-
   gateway_id = aws_internet_gateway.igw.id
-
 }
-
 resource "aws_route_table_association" "pub1" {
-
   subnet_id = aws_subnet.public1.id
-
   route_table_id = aws_route_table.public.id
-
 }
-
 resource "aws_route_table_association" "pub2" {
-
   subnet_id = aws_subnet.public2.id
-
   route_table_id = aws_route_table.public.id
-
 }
-
 ###################################
 # NAT GATEWAY
 ###################################
-
 resource "aws_eip" "nat" {
-
   domain = "vpc"
-
 }
-
 resource "aws_nat_gateway" "nat" {
-
   allocation_id = aws_eip.nat.id
-
   subnet_id = aws_subnet.public1.id
-
 }
-
 ###################################
 # PRIVATE ROUTE TABLE
 ###################################
-
 resource "aws_route_table" "private" {
-
   vpc_id = aws_vpc.main.id
-
 }
-
 resource "aws_route" "private" {
-
   route_table_id = aws_route_table.private.id
-
   destination_cidr_block = "0.0.0.0/0"
-
   nat_gateway_id = aws_nat_gateway.nat.id
-
 }
-
 resource "aws_route_table_association" "pr1" {
-
   subnet_id = aws_subnet.private1.id
-
   route_table_id = aws_route_table.private.id
-
 }
 
 resource "aws_route_table_association" "pr2" {
-
   subnet_id = aws_subnet.private2.id
-
   route_table_id = aws_route_table.private.id
-
 }
-
 ###################################
 # SECURITY GROUP
 ###################################
-
 resource "aws_security_group" "web" {
-
   vpc_id = aws_vpc.main.id
-
   ingress {
-
     from_port = 22
-
     to_port = 22
-
     protocol = "tcp"
-
     cidr_blocks = ["0.0.0.0/0"]
-
   }
-
   ingress {
-
     from_port = 80
-
     to_port = 80
-
     protocol = "tcp"
-
     cidr_blocks = ["0.0.0.0/0"]
-
   }
-
   egress {
-
     from_port = 0
-
     to_port = 0
-
     protocol = "-1"
-
     cidr_blocks = ["0.0.0.0/0"]
-
   }
-
 }
+
+
 
 ###################################
 # UBUNTU AMI
 ###################################
-
 data "aws_ami" "ubuntu" {
-
   most_recent = true
-
   owners = ["099720109477"]
-
   filter {
-
     name = "name"
-
     values = [
       "ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"
     ]
-
   }
-
 }
-
 ###################################
 # AWS APP MACHINE
 ###################################
-
 resource "aws_instance" "app" {
-
   ami = data.aws_ami.ubuntu.id
-
   instance_type = "t2.micro"
-
   subnet_id = aws_subnet.public1.id
-
   vpc_security_group_ids = [aws_security_group.web.id]
-
   key_name = aws_key_pair.upgrad.key_name
-
   tags = {
     Name = "aws-app-machine"
   }
-
 }
+
+
+
+
 
 ###################################
 # AWS TOOLS MACHINE
 ###################################
-
 resource "aws_instance" "tools" {
-
   ami = data.aws_ami.ubuntu.id
-
   instance_type = "t2.micro"
-
   subnet_id = aws_subnet.public2.id
-
   vpc_security_group_ids = [aws_security_group.web.id]
-
   key_name = aws_key_pair.upgrad.key_name
-
   tags = {
     Name = "aws-tools-machine"
   }
-
 }
-
 ###################################
 # AZURE RESOURCE GROUP
 ###################################
-
 resource "azurerm_resource_group" "rg" {
-
   name = "upgrad-rg"
-
   location = "East US"
-
 }
-
 ###################################
 # AZURE VNET
 ###################################
-
 resource "azurerm_virtual_network" "vnet" {
-
   name = "upgrad-vnet"
-
   address_space = ["10.1.0.0/16"]
-
   location = azurerm_resource_group.rg.location
-
   resource_group_name = azurerm_resource_group.rg.name
-
 }
+
 
 ###################################
 # AZURE SUBNET
 ###################################
-
 resource "azurerm_subnet" "subnet" {
-
   name = "subnet1"
-
   resource_group_name = azurerm_resource_group.rg.name
-
   virtual_network_name = azurerm_virtual_network.vnet.name
-
   address_prefixes = ["10.1.1.0/24"]
-
 }
-
 ###################################
 # AZURE NSG
 ###################################
-
 resource "azurerm_network_security_group" "nsg" {
-
   name = "azure-nsg"
-
   location = azurerm_resource_group.rg.location
-
   resource_group_name = azurerm_resource_group.rg.name
-
   security_rule {
-
     name = "SSH"
-
     priority = 1001
-
     direction = "Inbound"
-
     access = "Allow"
-
     protocol = "Tcp"
-
     source_port_range = "*"
-
     destination_port_range = "22"
-
     source_address_prefix = "*"
-
     destination_address_prefix = "*"
-
   }
-
   security_rule {
-
     name = "HTTP"
-
     priority = 1002
-
-    direction = "Inbound"
-
+  direction = "Inbound"
     access = "Allow"
-
     protocol = "Tcp"
-
     source_port_range = "*"
-
     destination_port_range = "80"
-
     source_address_prefix = "*"
-
     destination_address_prefix = "*"
-
   }
-
 }
-
 ###################################
 # NSG ASSOCIATION
 ###################################
-
 resource "azurerm_subnet_network_security_group_association" "assoc" {
-
   subnet_id = azurerm_subnet.subnet.id
-
   network_security_group_id = azurerm_network_security_group.nsg.id
-
 }
-
 ###################################
 # AZURE PUBLIC IP
 ###################################
-
 resource "azurerm_public_ip" "pip" {
-
   name = "azure-ip"
-
   location = azurerm_resource_group.rg.location
-
   resource_group_name = azurerm_resource_group.rg.name
-
   allocation_method = "Static"
-
   sku = "Standard"
-
 }
+
+
+
+
+
 
 ###################################
 # AZURE NIC
 ###################################
-
 resource "azurerm_network_interface" "nic" {
-
   name = "azure-nic"
-
   location = azurerm_resource_group.rg.location
-
   resource_group_name = azurerm_resource_group.rg.name
-
   ip_configuration {
-
     name = "internal"
-
     subnet_id = azurerm_subnet.subnet.id
-
     private_ip_address_allocation = "Dynamic"
-
     public_ip_address_id = azurerm_public_ip.pip.id
-
   }
-
 }
-
 ###################################
 # AZURE VM
 ###################################
-
 resource "azurerm_linux_virtual_machine" "vm" {
-
   name = "azure-app-machine"
-
   resource_group_name = azurerm_resource_group.rg.name
-
   location = azurerm_resource_group.rg.location
-
   size = "Standard_B2ms"
-
   admin_username = "azureuser"
-
   network_interface_ids = [
     azurerm_network_interface.nic.id
   ]
-
   disable_password_authentication = true
-
   admin_ssh_key {
-
     username = "azureuser"
-
     public_key = file("~/.ssh/id_rsa.pub")
-
-  }
-
+}
   os_disk {
-
     caching = "ReadWrite"
-
     storage_account_type = "Standard_LRS"
-
   }
-
   source_image_reference {
-
     publisher = "Canonical"
-
     offer = "0001-com-ubuntu-server-jammy"
-
     sku = "22_04-lts"
-
     version = "latest"
-
   }
-
 }
